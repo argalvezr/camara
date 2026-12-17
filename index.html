@@ -33,7 +33,7 @@
     <button class="danger" onclick="location.reload()">Detener</button>
   </div>
 
-  <video id="videoEl" autoplay playsinline></video>
+  <video id="videoEl" autoplay playsinline muted></video>
   <canvas id="canvasEl" width="160" height="120" style="display:none;"></canvas>
 
   <div id="blackScreen" onclick="toggleBlackScreen()">
@@ -56,7 +56,16 @@
     const db = firebase.database();
     const roomRef = db.ref('sala_seguridad');
 
-    const servers = { iceServers: [{ urls: ['stun:' + 'stun.l.' + 'google.com' + ':19302'] }] };
+    const servers = {
+      iceServers: [
+        { urls: ['stun:' + 'stun.l.' + 'google.com' + ':19302'] },
+        {
+          urls: ["turn:a.relay." + "metered.ca:80", "turn:a.relay." + "metered.ca:80?transport=tcp", "turn:a.relay." + "metered.ca:443", "turn:a.relay." + "metered.ca:443?transport=tcp"],
+          username: "8e210f3408b223de149c261e",
+          credential: "UI/RVMRXvrRhvg7d"
+        }
+      ]
+    };
     let pc = new RTCPeerConnection(servers);
     const videoEl = document.getElementById('videoEl');
     const statusEl = document.getElementById('status');
