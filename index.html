@@ -60,15 +60,21 @@
       iceServers: [
         { urls: ['stun:' + 'stun.l.' + 'google.com' + ':19302'] },
         {
-          urls: ["turn:a.relay." + "metered.ca:80", "turn:a.relay." + "metered.ca:80?transport=tcp", "turn:a.relay." + "metered.ca:443", "turn:a.relay." + "metered.ca:443?transport=tcp"],
+          urls: [
+            "turn:a.relay." + "metered.ca:80",
+            "turn:a.relay." + "metered.ca:80?transport=tcp",
+            "turn:a.relay." + "metered.ca:443",
+            "turn:a.relay." + "metered.ca:443?transport=tcp"
+          ],
           username: "8e210f3408b223de149c261e",
           credential: "UI/RVMRXvrRhvg7d"
         }
       ]
     };
-    let pc = new RTCPeerConnection(servers);
+
     const videoEl = document.getElementById('videoEl');
     const statusEl = document.getElementById('status');
+    const peerConnections = {}; // Guarda una conexión independiente por cada visor
 
     function showControls(isCamera) {
       document.getElementById('menu').style.display = 'none';
@@ -81,7 +87,7 @@
       bs.style.display = (bs.style.display === 'flex') ? 'none' : 'flex';
     }
 
-    // MODO CÁMARA (iPad)
+    // MODO CÁMARA (iPad en casa - Soporta múltiples visores simultáneos)
     async function startCamera() {
       showControls(true);
       videoEl.muted = true;
@@ -93,68 +99,97 @@
 
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: true });
       videoEl.srcObject = stream;
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
 
       startMotionDetection();
       await roomRef.remove();
+      await roomRef.child('cameraActive').set(true);
 
-      const offerCandidates = roomRef.child('offerCandidates');
-      const answerCandidates = roomRef.child('answerCandidates');
+      statusEl.innerText = "Cámara activa (Multi-visor listo). Esperando conexiones...";
 
-      pc.onicecandidate = event => {
-        if (event.candidate) offerCandidates.push(event.candidate.toJSON());
-      };
+      // Escuchar cada vez que un nuevo iPhone entra como visor
+      roomRef.child('viewers').on('child_added', async snapshot => {
+        const viewerId = snapshot.key;
+        const viewerRef = roomRef.child('viewers').child(viewerId);
+        const pc = new RTCPeerConnection(servers);
+        peerConnections[viewerId] = pc;
 
-      const offerDescription = await pc.createOffer();
-      await pc.setLocalDescription(offerDescription);
-      await roomRef.child('offer').set({ sdp: offerDescription.sdp, type: offerDescription.type });
+        stream.getTracks().forEach(track => pc.addTrack(track, stream));
 
-      statusEl.innerText = "Cámara activa. Esperando conexión de tu iPhone...";
+        pc.onicecandidate = event => {
+          if (event.candidate) viewerRef.child('offerCandidates').push(event.candidate.toJSON());
+        };
 
-      roomRef.child('answer').on('value', async snapshot => {
-        const data = snapshot.val();
-        if (!pc.currentRemoteDescription && data) {
-          await pc.setRemoteDescription(new RTCSessionDescription(data));
-          statusEl.innerText = "¡Conectado! Transmitiendo en vivo.";
-        }
-      });
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+            pc.close();
+            delete peerConnections[viewerId];
+            viewerRef.remove();
+          }
+          const activeCount = Object.keys(peerConnections).length;
+          statusEl.innerText = activeCount > 0 
+            ? `Transmitiendo en vivo a ${activeCount} dispositivo(s)` 
+            : "Cámara activa (Multi-visor listo). Esperando conexiones...";
+        };
 
-      answerCandidates.on('child_added', snapshot => {
-        pc.addIceCandidate(new RTCIceCandidate(snapshot.val()));
+        const offerDescription = await pc.createOffer();
+        await pc.setLocalDescription(offerDescription);
+        await viewerRef.child('offer').set({ sdp: offerDescription.sdp, type: offerDescription.type });
+
+        viewerRef.child('answer').on('value', async ansSnap => {
+          const data = ansSnap.val();
+          if (!pc.currentRemoteDescription && data) {
+            await pc.setRemoteDescription(new RTCSessionDescription(data));
+          }
+        });
+
+        viewerRef.child('answerCandidates').on('child_added', candSnap => {
+          pc.addIceCandidate(new RTCIceCandidate(candSnap.val()));
+        });
       });
     }
 
-    // MODO VISOR (iPhone)
+    // MODO VISOR (iPhone de ti o tu esposa)
     async function startViewer() {
       showControls(false);
       statusEl.innerText = "Conectando con el iPad de casa...";
+
+      const activeSnap = await roomRef.child('cameraActive').once('value');
+      if (!activeSnap.val()) {
+        statusEl.innerText = "El iPad aún no está transmitiendo. Ábrelo primero.";
+        return;
+      }
+
+      // ID único para este teléfono
+      const viewerId = 'visor_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+      const viewerRef = roomRef.child('viewers').child(viewerId);
+      const pc = new RTCPeerConnection(servers);
+
+      // Limpiar automáticamente en Firebase si se cierra la pestaña
+      viewerRef.onDisconnect().remove();
+      await viewerRef.child('joined').set(true);
 
       pc.ontrack = event => {
         videoEl.srcObject = event.streams[0];
         statusEl.innerText = "Viendo cámara en vivo";
       };
 
-      const offerCandidates = roomRef.child('offerCandidates');
-      const answerCandidates = roomRef.child('answerCandidates');
-
       pc.onicecandidate = event => {
-        if (event.candidate) answerCandidates.push(event.candidate.toJSON());
+        if (event.candidate) viewerRef.child('answerCandidates').push(event.candidate.toJSON());
       };
 
-      const offerSnapshot = await roomRef.child('offer').once('value');
-      const offerData = offerSnapshot.val();
-      if (!offerData) {
-        statusEl.innerText = "El iPad aún no está transmitiendo. Ábrelo primero.";
-        return;
-      }
+      // Esperar la oferta exclusiva que el iPad crea para este visorId
+      viewerRef.child('offer').on('value', async offerSnap => {
+        const offerData = offerSnap.val();
+        if (offerData && !pc.currentRemoteDescription) {
+          await pc.setRemoteDescription(new RTCSessionDescription(offerData));
+          const answerDescription = await pc.createAnswer();
+          await pc.setLocalDescription(answerDescription);
+          await viewerRef.child('answer').set({ type: answerDescription.type, sdp: answerDescription.sdp });
+        }
+      });
 
-      await pc.setRemoteDescription(new RTCSessionDescription(offerData));
-      const answerDescription = await pc.createAnswer();
-      await pc.setLocalDescription(answerDescription);
-      await roomRef.child('answer').set({ type: answerDescription.type, sdp: answerDescription.sdp });
-
-      offerCandidates.on('child_added', snapshot => {
-        pc.addIceCandidate(new RTCIceCandidate(snapshot.val()));
+      viewerRef.child('offerCandidates').on('child_added', candSnap => {
+        pc.addIceCandidate(new RTCIceCandidate(candSnap.val()));
       });
 
       roomRef.child('motion').on('value', snap => {
