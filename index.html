@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Cámara de Seguridad</title>
+  <style>
+    body { font-family: -apple-system, sans-serif; background: #111; color: #fff; text-align: center; margin: 0; padding: 20px; }
+    button { background: #007aff; color: #fff; border: none; padding: 15px 25px; font-size: 16px; border-radius: 10px; margin: 10px; cursor: pointer; font-weight: bold; }
+    button.danger { background: #ff3b30; }
+    button.dark { background: #333; }
+    video { width: 100%; max-width: 600px; border-radius: 12px; background: #000; margin-top: 15px; }
+    #status { color: #34c759; font-weight: bold; margin: 10px 0; }
+    #motionAlert { color: #ff3b30; font-weight: bold; font-size: 18px; display: none; }
+    #blackScreen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 9999; display: none; flex-direction: column; justify-content: center; align-items: center; color: #444; }
+  </style>
+  <script src="https://gstatic.com"></script>
+  <script src="https://gstatic.com"></script>
+</head>
+<body>
+
+  <h2>Cámara de Casa</h2>
+  <div id="status">Selecciona el modo de este dispositivo</div>
+  <div id="motionAlert">¡MOVIMIENTO DETECTADO!</div>
+
+  <div id="menu">
+    <button onclick="startCamera()">Modo Cámara (iPad en Casa)</button>
+    <button onclick="startViewer()">Modo Visor (iPhone en Calle)</button>
+  </div>
+
+  <div id="controls" style="display:none;">
+    <button class="dark" id="btnBlack" onclick="toggleBlackScreen()">Pantalla Negra (Ahorrar Batería)</button>
+    <button class="danger" onclick="location.reload()">Detener</button>
+  </div>
+
+  <video id="videoEl" autoplay playsinline></video>
+  <canvas id="canvasEl" width="160" height="120" style="display:none;"></canvas>
+
+  <div id="blackScreen" onclick="toggleBlackScreen()">
+    <p>Grabando y vigilando...</p>
+    <small>Toca la pantalla para volver</small>
+  </div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyBdzRriQVKh8iirFg9qLf9AW9i_AZ3w1ns",
+      authDomain: "firebaseapp.com",
+      databaseURL: "https://firebaseio.com",
+      projectId: "camara-casa-2ddbd",
+      storageBucket: "camara-casa-2ddbd.firebasestorage.app",
+      messagingSenderId: "501241165758",
+      appId: "1:501241165758:web:d9248a1f9b314e8b6d2bef"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    const roomRef = db.ref('sala_seguridad');
+
+    const servers = { iceServers: [{ urls: ['stun:google.com', 'stun:google.com'] }] };
+    let pc = new RTCPeerConnection(servers);
+    const videoEl = document.getElementById('videoEl');
+    const statusEl = document.getElementById('status');
+
+    function showControls(isCamera) {
+      document.getElementById('menu').style.display = 'none';
+      document.getElementById('controls').style.display = 'block';
+      document.getElementById('btnBlack').style.display = isCamera ? 'inline-block' : 'none';
+    }
+
+    function toggleBlackScreen() {
+      const bs = document.getElementById('blackScreen');
+      bs.style.display = (bs.style.display === 'flex') ? 'none' : 'flex';
+    }
+
+    // MODO CÁMARA (iPad)
+    async function startCamera() {
+      showControls(true);
+      videoEl.muted = true;
+      statusEl.innerText = "Iniciando cámara...";
+
+      try {
+        if ('wakeLock' in navigator) await navigator.wakeLock.request('screen');
+      } catch (e) {}
+
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: true });
+      videoEl.srcObject = stream;
+      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+
+      startMotionDetection();
+      await roomRef.remove();
+
+      const offerCandidates = roomRef.child('offerCandidates');
+      const answerCandidates = roomRef.child('answerCandidates');
+
+      pc.onicecandidate = event => {
+        if (event.candidate) offerCandidates.push(event.candidate.toJSON());
+      };
+
+      const offerDescription = await pc.createOffer();
+      await pc.setLocalDescription(offerDescription);
+      await roomRef.child('offer').set({ sdp: offerDescription.sdp, type: offerDescription.type });
+
+      statusEl.innerText = "Cámara activa. Esperando conexión de tu iPhone...";
+
+      roomRef.child('answer').on('value', async snapshot => {
+        const data = snapshot.val();
+        if (!pc.currentRemoteDescription && data) {
+          await pc.setRemoteDescription(new RTCSessionDescription(data));
+          statusEl.innerText = "¡Conectado! Transmitiendo en vivo.";
+        }
+      });
+
+      answerCandidates.on('child_added', snapshot => {
+        pc.addIceCandidate(new RTCIceCandidate(snapshot.val()));
+      });
+    }
+
+    // MODO VISOR (iPhone)
+    async function startViewer() {
+      showControls(false);
+      statusEl.innerText = "Conectando con el iPad de casa...";
+
+      pc.ontrack = event => {
+        videoEl.srcObject = event.streams[0];
+        statusEl.innerText = "Viendo cámara en vivo";
+      };
+
+      const offerCandidates = roomRef.child('offerCandidates');
+      const answerCandidates = roomRef.child('answerCandidates');
+
+      pc.onicecandidate = event => {
+        if (event.candidate) answerCandidates.push(event.candidate.toJSON());
+      };
+
+      const offerSnapshot = await roomRef.child('offer').once('value');
+      const offerData = offerSnapshot.val();
+      if (!offerData) {
+        statusEl.innerText = "El iPad aún no está transmitiendo. Ábrelo primero.";
+        return;
+      }
+
+      await pc.setRemoteDescription(new RTCSessionDescription(offerData));
+      const answerDescription = await pc.createAnswer();
+      await pc.setLocalDescription(answerDescription);
+      await roomRef.child('answer').set({ type: answerDescription.type, sdp: answerDescription.sdp });
+
+      offerCandidates.on('child_added', snapshot => {
+        pc.addIceCandidate(new RTCIceCandidate(snapshot.val()));
+      });
+
+      roomRef.child('motion').on('value', snap => {
+        document.getElementById('motionAlert').style.display = snap.val() ? 'block' : 'none';
+      });
+    }
+
+    // DETECTOR DE MOVIMIENTO (Procesamiento de píxeles)
+    function startMotionDetection() {
+      const canvas = document.getElementById('canvasEl');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      let prevFrame = null;
+
+      setInterval(() => {
+        if (videoEl.readyState < 2) return;
+        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        const currFrame = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+
+        if (prevFrame) {
+          let changedPixels = 0;
+          for (let i = 0; i < currFrame.length; i += 16) {
+            const diff = Math.abs(currFrame[i] - prevFrame[i]) + Math.abs(currFrame[i+1] - prevFrame[i+1]);
+            if (diff > 60) changedPixels++;
+          }
+          const isMoving = changedPixels > 120;
+          document.getElementById('motionAlert').style.display = isMoving ? 'block' : 'none';
+          roomRef.child('motion').set(isMoving);
+        }
+        prevFrame = new Uint8ClampedArray(currFrame);
+      }, 500);
+    }
+  </script>
+</body>
+</html>
