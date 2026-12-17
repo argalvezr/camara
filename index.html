@@ -14,8 +14,8 @@
     #motionAlert { color: #ff3b30; font-weight: bold; font-size: 18px; display: none; }
     #blackScreen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 9999; display: none; flex-direction: column; justify-content: center; align-items: center; color: #444; }
   </style>
-  <script src="https://gstatic.com"></script>
-  <script src="https://gstatic.com"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 </head>
 <body>
 
@@ -44,8 +44,8 @@
   <script>
     const firebaseConfig = {
       apiKey: "AIzaSyBdzRriQVKh8iirFg9qLf9AW9i_AZ3w1ns",
-      authDomain: "firebaseapp.com",
-      databaseURL: "https://firebaseio.com",
+      authDomain: "camara-casa-2ddbd.firebaseapp.com",
+      databaseURL: "https://camara-casa-2ddbd-default-rtdb.firebaseio.com",
       projectId: "camara-casa-2ddbd",
       storageBucket: "camara-casa-2ddbd.firebasestorage.app",
       messagingSenderId: "501241165758",
@@ -56,7 +56,7 @@
     const db = firebase.database();
     const roomRef = db.ref('sala_seguridad');
 
-    const servers = { iceServers: [{ urls: ['stun:google.com', 'stun:google.com'] }] };
+    const servers = { iceServers: [{ urls: ['stun:' + 'stun.l.' + 'google.com' + ':19302'] }] };
     let pc = new RTCPeerConnection(servers);
     const videoEl = document.getElementById('videoEl');
     const statusEl = document.getElementById('status');
