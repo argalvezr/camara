@@ -60,6 +60,9 @@
     <div id="zoomBox">
       <label for="zoomSlider" style="font-size:14px;">Zoom: <span id="zoomVal">1.0</span>x</label><br>
       <input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1" style="width:85%; margin-top:6px;" oninput="applyZoom(this.value)">
+      <br><br>
+      <button class="dark" id="btnTorch" style="padding:10px 15px; font-size:13px;" onclick="toggleRemoteTorch()">Linterna: OFF</button>
+      <button class="dark" id="btnAutoTorch" style="padding:10px 15px; font-size:13px;" onclick="toggleAutoTorch()">Auto-Flash Mov: ON</button>
     </div>
 
     <div class="video-box">
@@ -294,6 +297,25 @@
 
     // 6. ZOOM (DIGITAL + ÓPTICO REMOTO)
     function applyZoom(val) {
+    let torchState = false;
+    let autoTorchEnabled = true; // Activado por defecto al detectar movimiento
+    let autoTorchTimer = null;
+
+    function toggleRemoteTorch() {
+      torchState = !torchState;
+      roomRef.child('torchOn').set(torchState);
+      const btn = document.getElementById('btnTorch');
+      btn.innerText = torchState ? "Linterna: ON" : "Linterna: OFF";
+      btn.style.background = torchState ? "#ff9500" : "#333";
+    }
+
+    function toggleAutoTorch() {
+      autoTorchEnabled = !autoTorchEnabled;
+      const btn = document.getElementById('btnAutoTorch');
+      btn.innerText = autoTorchEnabled ? "Auto-Flash Mov: ON" : "Auto-Flash Mov: OFF";
+      btn.style.background = autoTorchEnabled ? "#34c759" : "#333";
+    }
+
       document.getElementById('zoomVal').innerText = parseFloat(val).toFixed(1);
       videoEl.style.transform = `scale(${val})`;
       roomRef.child('zoomLevel').set(parseFloat(val));
@@ -337,6 +359,18 @@
           if (caps.zoom) {
             const clamped = Math.min(Math.max(z, caps.zoom.min), caps.zoom.max);
             await track.applyConstraints({ advanced: [{ zoom: clamped }] }).catch(() => {});
+          }
+        }
+      });
+
+      // Escuchar orden de encender/apagar linterna (flash LED)
+      roomRef.child('torchOn').on('value', async snap => {
+        const turnOn = !!snap.val();
+        if (localStream) {
+          const track = localStream.getVideoTracks()[0];
+          const caps = track.getCapabilities ? track.getCapabilities() : {};
+          if (caps.torch) {
+            await track.applyConstraints({ advanced: [{ torch: turnOn }] }).catch(() => {});
           }
         }
       });
@@ -462,7 +496,17 @@
           if (isMoving) {
             recordLocalClip(localStream);
             sendWhatsAppAlerts();
+
+            // Encender flash automáticamente 15 segundos al detectar movimiento
+            if (autoTorchEnabled && !torchState) {
+              roomRef.child('torchOn').set(true);
+              clearTimeout(autoTorchTimer);
+              autoTorchTimer = setTimeout(() => {
+                if (!torchState) roomRef.child('torchOn').set(false);
+              }, 15000);
+            }
           }
+
         }
         prevFrame = new Uint8ClampedArray(currFrame);
       }, 500);
