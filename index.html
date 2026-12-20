@@ -12,10 +12,11 @@
     button.green { background: #34c759; }
     button.orange { background: #ff9500; }
     input[type="password"] { font-size: 24px; padding: 12px; width: 160px; text-align: center; border-radius: 10px; border: 1px solid #444; background: #222; color: #fff; letter-spacing: 6px; }
-    .video-box { width: 100%; max-width: 600px; margin: 12px auto; overflow: hidden; border-radius: 12px; background: #000; position: relative; }
-    video { width: 100%; display: block; transform-origin: center center; transition: transform 0.15s ease-out; }
+    .video-box { width: 100%; max-width: 640px; margin: 12px auto; overflow: hidden; border-radius: 12px; background: #000; position: relative; touch-action: none; }
+    video { width: 100%; display: block; transform-origin: center center; transition: transform 0.12s ease-out; }
     #status { color: #34c759; font-weight: bold; margin: 8px 0; font-size: 14px; }
     #heartbeatBadge { color: #8e8e93; font-size: 12px; margin-bottom: 6px; display: none; }
+    #driveBadge { color: #0a84ff; font-size: 12px; margin-bottom: 6px; display: none; font-weight: bold; }
     #motionAlert { color: #fff; background: #ff3b30; padding: 8px; border-radius: 8px; font-weight: bold; font-size: 16px; display: none; margin: 8px auto; max-width: 580px; }
     #recBadge { color: #ff3b30; font-weight: bold; font-size: 14px; display: none; margin: 5px 0; }
     #blackScreen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 9999; display: none; flex-direction: column; justify-content: center; align-items: center; color: #333; }
@@ -24,9 +25,9 @@
     .panel-row:first-child { border-top: none; padding-top: 0; margin-top: 0; }
     .sens-btn { padding: 8px 12px; font-size: 13px; margin: 3px; background: #333; }
     .sens-btn.active { background: #007aff; }
-    #galleryModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 9998; overflow-y: auto; padding: 20px; box-sizing: border-box; }
-    .clip-item { background: #1c1c1e; padding: 12px; margin: 10px auto; max-width: 500px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
-    .clip-name { font-size: 13px; font-weight: bold; color: #ddd; }
+    .dpad { display: inline-grid; grid-template-columns: repeat(3, 46px); gap: 6px; justify-content: center; margin-top: 6px; }
+    .dpad button { padding: 10px 0; margin: 0; font-size: 16px; background: #2c2c2e; border-radius: 8px; }
+    .dpad button:active { background: #007aff; }
   </style>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
@@ -48,20 +49,25 @@
     <h2>Cámara de Casa</h2>
     <div id="status">Selecciona el modo de este dispositivo</div>
     <div id="heartbeatBadge">Última señal de cámara: --</div>
+    <div id="driveBadge"></div>
     <div id="motionAlert">¡MOVIMIENTO DETECTADO!</div>
-    <div id="recBadge">● GRABANDO CLIP LOCAL (15s)...</div>
+    <div id="recBadge">● GRABANDO CLIP (15s) PARA GOOGLE DRIVE...</div>
 
     <div id="menu">
       <button onclick="startCamera()">Modo Cámara (iPhone X Casa)</button>
       <button onclick="startViewer()">Modo Visor (iPhone Calle)</button>
       <br>
-      <button class="dark" onclick="openGallery()">Ver Videos Guardados</button>
+      <a href="https://drive.google.com/drive/u/1/folders/1s4GNUMMxsq0keUD70zu7Rggicr089jVt" target="_blank" rel="noopener">
+        <button class="dark">Abrir Carpeta Google Drive</button>
+      </a>
     </div>
 
     <div id="controls" style="display:none;">
       <button class="dark" id="btnBlack" onclick="toggleBlackScreen()">Pantalla Negra (OLED)</button>
       <button class="orange" id="btnReconnect" style="display:none;" onclick="reconnectViewer()">Reconectar</button>
-      <button class="dark" onclick="openGallery()">Videos Guardados</button>
+      <a id="btnDriveLink" href="https://drive.google.com/drive/u/1/folders/1s4GNUMMxsq0keUD70zu7Rggicr089jVt" target="_blank" rel="noopener" style="display:none;">
+        <button class="dark">Videos en Drive</button>
+      </a>
       <button class="danger" onclick="location.reload()">Salir</button>
     </div>
 
@@ -70,6 +76,21 @@
       <div class="panel-row">
         <label for="zoomSlider" style="font-size:14px;">Zoom: <span id="zoomVal">1.0</span>x</label><br>
         <input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1" style="width:85%; margin-top:6px;" oninput="applyZoom(this.value)">
+      </div>
+
+      <div class="panel-row">
+        <div style="font-size:13px; color:#aaa; margin-bottom:4px;">Mover Vista / Girar Ángulo (<span id="rotVal">0</span>°)</div>
+        <div class="dpad">
+          <div></div>
+          <button onclick="panView(0, 35)">▲</button>
+          <div></div>
+          <button onclick="panView(35, 0)">◄</button>
+          <button onclick="resetView()" style="font-size:12px;">Centro</button>
+          <button onclick="panView(-35, 0)">►</button>
+          <div></div>
+          <button onclick="panView(0, -35)">▼</button>
+          <button onclick="rotateView()" style="font-size:13px;" title="Girar 90°">↻ 90°</button>
+        </div>
       </div>
 
       <div class="panel-row">
@@ -84,7 +105,7 @@
       </div>
     </div>
 
-    <div class="video-box">
+    <div class="video-box" id="videoBox">
       <video id="videoEl" autoplay playsinline muted></video>
     </div>
     <canvas id="canvasEl" width="160" height="120" style="display:none;"></canvas>
@@ -96,22 +117,17 @@
     <small>Toca para ver pantalla</small>
   </div>
 
-  <!-- GALERÍA DE VIDEOS LOCALES -->
-  <div id="galleryModal">
-    <h3>Videos Guardados en este Teléfono</h3>
-    <p style="font-size:12px; color:#888;">Auto-limpieza activa: conserva los últimos 40 clips.</p>
-    <button class="danger" onclick="closeGallery()">Cerrar Galería</button>
-    <video id="playerEl" controls playsinline style="width:100%; max-width:500px; border-radius:10px; margin:15px auto; display:none;"></video>
-    <div id="clipsList"></div>
-  </div>
-
   <script>
     // ================= CONFIGURACIÓN PERSONAL =================
     const ACCESS_PIN = "8893";
-    const CLIP_DURATION_MS = 15000; // 15 segundos máximo por clip
-    const MAX_STORED_CLIPS = 40;    // Límite máximo de videos en IndexedDB (~48 MB)
+    const CLIP_DURATION_MS = 15000; // 15 segundos por clip
 
-    // WHATSAPP CALLMEBOT (Tu contacto ya activo; agrega el de tu esposa cuando lo saques)
+    // GOOGLE DRIVE & APPS SCRIPT
+    const DRIVE_FOLDER_URL = "https://drive.google.com/drive/u/1/folders/1s4GNUMMxsq0keUD70zu7Rggicr089jVt";
+    const APPS_SCRIPT_URL  = "https://script.google.com/macros/s/AKfycbwVZ008eSEDAJaBPSMlcF1sKqXF2Xn4RS5tTJ1Grd4Kgpn2pQTw6-lFLriKXqgyr0hd-w/exec";
+    const DRIVE_TOKEN      = "8893_CAM_SEGURA";
+
+    // WHATSAPP CALLMEBOT
     const WHATSAPP_CONTACTS = [
       { phone: "14378986486", apikey: "8846993" }
       // Para agregar a tu esposa después, pon una coma arriba y descomenta la línea de abajo:
@@ -158,6 +174,7 @@
 
     const videoEl = document.getElementById('videoEl');
     const statusEl = document.getElementById('status');
+    const driveBadge = document.getElementById('driveBadge');
     const peerConnections = {};
     let localStream = null;
     let isRecording = false;
@@ -165,7 +182,14 @@
     let audioCtx = null;
     let currentSensitivity = 'med';
 
-    // Variables de control del Visor para reconexión limpia
+    // Variables de Zoom, Paneo y Rotación
+    let currentZoom = 1.0;
+    let panX = 0;
+    let panY = 0;
+    let currentRotation = 0;
+    let nightMode = false;
+
+    // Variables de control del Visor
     let viewerPC = null;
     let currentViewerRef = null;
     let reconnectTimer = null;
@@ -209,14 +233,13 @@
       } catch (e) {}
     }
 
-    // 3. ALERTA WHATSAPP (CALLMEBOT)
+    // 3. ALERTA WHATSAPP (SOLO MENSAJE + ENLACE A GOOGLE DRIVE)
     function sendWhatsAppAlerts() {
       const now = Date.now();
       if (now - lastWhatsappTime < 60000) return; // Cooldown 60s para evitar spam
       lastWhatsappTime = now;
 
-      const appUrl = "https://argalvezr." + "github.io/camara/";
-      const msg = encodeURIComponent("🚨 ¡MOVIMIENTO DETECTADO EN CASA! Ver cámara en vivo: " + appUrl);
+      const msg = encodeURIComponent("🚨 ¡MOVIMIENTO DETECTADO EN CASA! Ver grabaciones en Google Drive: " + DRIVE_FOLDER_URL);
       const baseCallMeBot = "https://api." + "callmebot" + ".com" + "/whatsapp.php";
 
       WHATSAPP_CONTACTS.forEach(contact => {
@@ -227,45 +250,53 @@
       });
     }
 
-    // 4. BASE DE DATOS LOCAL (INDEXEDDB) CON AUTO-LIMPIEZA
-    function openVideoDB() {
-      return new Promise((resolve, reject) => {
-        const req = indexedDB.open('CamaraVideosDB', 1);
-        req.onupgradeneeded = e => {
-          const db = e.target.result;
-          if (!db.objectStoreNames.contains('videos')) {
-            db.createObjectStore('videos', { keyPath: 'name' });
-          }
-        };
-        req.onsuccess = e => resolve(e.target.result);
-        req.onerror = e => reject(e);
-      });
-    }
-
-    async function enforceStorageLimit() {
-      try {
-        const vdb = await openVideoDB();
-        const tx = vdb.transaction('videos', 'readwrite');
-        const store = tx.objectStore('videos');
-        const req = store.getAll();
-
-        req.onsuccess = () => {
-          const items = req.result.sort((a, b) => b.date - a.date);
-          if (items.length > MAX_STORED_CLIPS) {
-            const toDelete = items.slice(MAX_STORED_CLIPS);
-            toDelete.forEach(oldItem => store.delete(oldItem.name));
-          }
-        };
-      } catch (e) {}
-    }
-
+    // 4. GRABACIÓN Y SUBIDA AUTOMÁTICA A GOOGLE DRIVE (SOLO CÁMARA)
     function getFormattedFileName() {
       const d = new Date();
       const pad = n => String(n).padStart(2, '0');
       return `mov_${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.mp4`;
     }
 
-    function recordLocalClip(stream) {
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const base64String = reader.result.split(',')[1];
+          resolve(base64String);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function uploadClipToDrive(blob, fileName, mimeType) {
+      try {
+        driveBadge.style.display = 'block';
+        driveBadge.style.color = '#0a84ff';
+        driveBadge.innerText = `Subiendo ${fileName} a Google Drive...`;
+
+        const base64Data = await blobToBase64(blob);
+        await fetch(APPS_SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            token: DRIVE_TOKEN,
+            fileName: fileName,
+            mimeType: mimeType || 'video/mp4',
+            base64: base64Data
+          })
+        });
+
+        driveBadge.style.color = '#34c759';
+        driveBadge.innerText = `✓ Guardado en Google Drive: ${fileName}`;
+      } catch (e) {
+        driveBadge.style.color = '#ff9500';
+        driveBadge.innerText = `⚠️ Error al subir a Drive (revisar conexión)`;
+      }
+    }
+
+    function recordAndUploadClip(stream) {
       if (isRecording || !stream) return;
       try {
         isRecording = true;
@@ -276,14 +307,12 @@
 
         recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
         recorder.onstop = async () => {
-          const blob = new Blob(chunks, { type: recorder.mimeType || 'video/mp4' });
+          const mimeType = recorder.mimeType || 'video/mp4';
+          const blob = new Blob(chunks, { type: mimeType });
           const fileName = getFormattedFileName();
-          const vdb = await openVideoDB();
-          const tx = vdb.transaction('videos', 'readwrite');
-          tx.objectStore('videos').put({ name: fileName, blob: blob, date: Date.now() });
-          tx.oncomplete = () => enforceStorageLimit();
           isRecording = false;
           document.getElementById('recBadge').style.display = 'none';
+          await uploadClipToDrive(blob, fileName, mimeType);
         };
 
         recorder.start();
@@ -294,69 +323,74 @@
       }
     }
 
-    // 5. GALERÍA LOCAL
-    async function openGallery() {
-      document.getElementById('galleryModal').style.display = 'block';
-      const listEl = document.getElementById('clipsList');
-      listEl.innerHTML = "<p>Cargando videos...</p>";
-      const vdb = await openVideoDB();
-      const tx = vdb.transaction('videos', 'readonly');
-      const req = tx.objectStore('videos').getAll();
-
-      req.onsuccess = () => {
-        const items = req.result.sort((a, b) => b.date - a.date);
-        if (items.length === 0) {
-          listEl.innerHTML = "<p style='color:#888;'>Aún no hay videos grabados en este dispositivo.</p>";
-          return;
-        }
-        listEl.innerHTML = "";
-        items.forEach(item => {
-          const sizeMB = (item.blob.size / (1024 * 1024)).toFixed(2);
-          const url = URL.createObjectURL(item.blob);
-          const div = document.createElement('div');
-          div.className = 'clip-item';
-          div.innerHTML = `
-            <div class="clip-name">${item.name} (${sizeMB} MB)</div>
-            <div>
-              <button class="green" style="padding:8px 12px; font-size:13px;" onclick="playClip('${url}')">Ver</button>
-              <a href="${url}" download="${item.name}"><button style="padding:8px 12px; font-size:13px;">Descargar</button></a>
-              <button class="danger" style="padding:8px 12px; font-size:13px;" onclick="deleteClip('${item.name}')">Borrar</button>
-            </div>
-          `;
-          listEl.appendChild(div);
-        });
-      };
+    // 5. ZOOM, DESPLAZAMIENTO (PAN), ROTACIÓN Y MODO NOCTURNO
+    function updateVideoTransform() {
+      const maxPanX = (videoEl.clientWidth * (currentZoom - 1)) / 2;
+      const maxPanY = (videoEl.clientHeight * (currentZoom - 1)) / 2;
+      panX = Math.max(-maxPanX, Math.min(maxPanX, panX));
+      panY = Math.max(-maxPanY, Math.min(maxPanY, panY));
+      videoEl.style.transform = `translate(${panX}px, ${panY}px) scale(${currentZoom}) rotate(${currentRotation}deg)`;
     }
-
-    function playClip(url) {
-      const player = document.getElementById('playerEl');
-      player.src = url;
-      player.style.display = 'block';
-      player.play();
-    }
-
-    async function deleteClip(name) {
-      const vdb = await openVideoDB();
-      const tx = vdb.transaction('videos', 'readwrite');
-      tx.objectStore('videos').delete(name);
-      tx.oncomplete = () => openGallery();
-    }
-
-    function closeGallery() {
-      const player = document.getElementById('playerEl');
-      player.pause();
-      player.style.display = 'none';
-      document.getElementById('galleryModal').style.display = 'none';
-    }
-
-    // 6. ZOOM, SENSIBILIDAD Y MODO NOCTURNO
-    let nightMode = false;
 
     function applyZoom(val) {
-      document.getElementById('zoomVal').innerText = parseFloat(val).toFixed(1);
-      videoEl.style.transform = `scale(${val})`;
-      roomRef.child('zoomLevel').set(parseFloat(val));
+      currentZoom = parseFloat(val);
+      document.getElementById('zoomVal').innerText = currentZoom.toFixed(1);
+      if (currentZoom === 1.0) {
+        panX = 0;
+        panY = 0;
+      }
+      updateVideoTransform();
+      roomRef.child('zoomLevel').set(currentZoom);
     }
+
+    function panView(dx, dy) {
+      if (currentZoom <= 1.0) {
+        // Si está en 1.0x y toca una flecha, sube zoom automáticamente a 1.8x para poder mover la vista
+        currentZoom = 1.8;
+        document.getElementById('zoomSlider').value = currentZoom;
+        document.getElementById('zoomVal').innerText = currentZoom.toFixed(1);
+        roomRef.child('zoomLevel').set(currentZoom);
+      }
+      panX += dx;
+      panY += dy;
+      updateVideoTransform();
+    }
+
+    function rotateView() {
+      currentRotation = (currentRotation + 90) % 360;
+      document.getElementById('rotVal').innerText = currentRotation;
+      updateVideoTransform();
+    }
+
+    function resetView() {
+      currentZoom = 1.0;
+      panX = 0;
+      panY = 0;
+      currentRotation = 0;
+      document.getElementById('zoomSlider').value = 1;
+      document.getElementById('zoomVal').innerText = "1.0";
+      document.getElementById('rotVal').innerText = "0";
+      updateVideoTransform();
+      roomRef.child('zoomLevel').set(1.0);
+    }
+
+    // Soporte táctil para arrastrar la imagen ampliada con el dedo en el visor
+    let touchStartX = 0, touchStartY = 0;
+    const videoBox = document.getElementById('videoBox');
+    videoBox.addEventListener('touchstart', e => {
+      if (e.touches.length === 1 && currentZoom > 1.0) {
+        touchStartX = e.touches[0].clientX - panX;
+        touchStartY = e.touches[0].clientY - panY;
+      }
+    }, { passive: true });
+
+    videoBox.addEventListener('touchmove', e => {
+      if (e.touches.length === 1 && currentZoom > 1.0) {
+        panX = e.touches[0].clientX - touchStartX;
+        panY = e.touches[0].clientY - touchStartY;
+        updateVideoTransform();
+      }
+    }, { passive: true });
 
     function setSensitivity(level) {
       if (!SENSITIVITY_LEVELS[level]) return;
@@ -385,6 +419,7 @@
       document.getElementById('controls').style.display = 'block';
       document.getElementById('btnBlack').style.display = isCamera ? 'inline-block' : 'none';
       document.getElementById('btnReconnect').style.display = isCamera ? 'none' : 'inline-block';
+      document.getElementById('btnDriveLink').style.display = isCamera ? 'none' : 'inline-block';
       document.getElementById('viewerPanel').style.display = isCamera ? 'none' : 'block';
       document.getElementById('heartbeatBadge').style.display = isCamera ? 'none' : 'block';
     }
@@ -393,7 +428,6 @@
       const bs = document.getElementById('blackScreen');
       bs.style.display = (bs.style.display === 'flex') ? 'none' : 'flex';
     }
-
 
     // ================= MODO CÁMARA (iPhone X en Casa) =================
     async function startCamera() {
@@ -409,29 +443,21 @@
       });
       videoEl.srcObject = localStream;
 
-      // Limpiar clips antiguos al iniciar si exceden el máximo
-      enforceStorageLimit();
-
       startMotionDetection();
       await roomRef.remove();
       await roomRef.child('cameraActive').set(true);
       await roomRef.child('sensitivity').set(currentSensitivity);
 
-      // Latido (Heartbeat) cada 10s para que los visores sepan que el iPhone X sigue online
       roomRef.child('heartbeat').set(firebase.database.ServerValue.TIMESTAMP);
       setInterval(() => {
         roomRef.child('heartbeat').set(firebase.database.ServerValue.TIMESTAMP);
       }, 10000);
 
-      // Escuchar cambios de sensibilidad desde cualquier visor
       roomRef.child('sensitivity').on('value', snap => {
         const val = snap.val();
-        if (val && SENSITIVITY_LEVELS[val]) {
-          currentSensitivity = val;
-        }
+        if (val && SENSITIVITY_LEVELS[val]) currentSensitivity = val;
       });
 
-      // Escuchar cambios de zoom óptico desde el visor
       roomRef.child('zoomLevel').on('value', async snap => {
         const z = snap.val();
         if (z && localStream) {
@@ -444,7 +470,7 @@
         }
       });
 
-      statusEl.innerText = "Cámara activa (Multi-visor listo). Esperando conexiones...";
+      statusEl.innerText = "Cámara activa (Subida a Drive lista). Esperando visores...";
 
       roomRef.child('viewers').on('child_added', async snapshot => {
         const viewerId = snapshot.key;
@@ -467,7 +493,7 @@
           const activeCount = Object.keys(peerConnections).length;
           statusEl.innerText = activeCount > 0 
             ? `Transmitiendo en vivo a ${activeCount} dispositivo(s)` 
-            : "Cámara activa (Multi-visor listo). Esperando conexiones...";
+            : "Cámara activa (Subida a Drive lista). Esperando visores...";
         };
 
         const offerDescription = await pc.createOffer();
@@ -495,7 +521,6 @@
     }
 
     function setupViewerListeners() {
-      // Sincronizar sensibilidad actual en la UI del visor
       roomRef.child('sensitivity').on('value', snap => {
         const val = snap.val();
         if (val && SENSITIVITY_LEVELS[val]) {
@@ -504,19 +529,16 @@
         }
       });
 
-      // Alerta de movimiento en tiempo real
       let prevMotion = false;
       roomRef.child('motion').on('value', snap => {
         const isMoving = !!snap.val();
         document.getElementById('motionAlert').style.display = isMoving ? 'block' : 'none';
         if (isMoving && !prevMotion) {
           playTwoBeeps();
-          recordLocalClip(localStream);
         }
         prevMotion = isMoving;
       });
 
-      // Monitor de latido (Heartbeat) de la cámara en casa
       roomRef.child('heartbeat').on('value', snap => {
         if (snap.val()) {
           lastCameraHeartbeat = Date.now();
@@ -542,7 +564,6 @@
       statusEl.innerText = "Conectando con cámara de casa...";
       statusEl.style.color = "#34c759";
 
-      // Cerrar conexión anterior si existía
       if (viewerPC) {
         try { viewerPC.close(); } catch (e) {}
         viewerPC = null;
@@ -582,7 +603,6 @@
         if (event.candidate) currentViewerRef.child('answerCandidates').push(event.candidate.toJSON());
       };
 
-      // Auto-reconexión si cambia de Wi-Fi a 5G o cae la red
       viewerPC.onconnectionstatechange = () => {
         if (!viewerPC) return;
         const state = viewerPC.connectionState;
@@ -637,7 +657,7 @@
           roomRef.child('motion').set(isMoving);
 
           if (isMoving) {
-            recordLocalClip(localStream);
+            recordAndUploadClip(localStream);
             sendWhatsAppAlerts();
           }
         }
