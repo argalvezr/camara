@@ -233,13 +233,16 @@
       } catch (e) {}
     }
 
-    // 3. ALERTA WHATSAPP (SOLO MENSAJE + ENLACE A GOOGLE DRIVE)
+    // 3. ALERTA WHATSAPP (MENSAJE LIMPIO SIN ENLACES BLOQUEADOS)
     function sendWhatsAppAlerts() {
       const now = Date.now();
-      if (now - lastWhatsappTime < 60000) return; // Cooldown 60s para evitar spam
+      if (now - lastWhatsappTime < 60000) return; // Cooldown 60s
       lastWhatsappTime = now;
 
-      const msg = encodeURIComponent("🚨 ¡MOVIMIENTO DETECTADO EN CASA! Ver grabaciones en Google Drive: " + DRIVE_FOLDER_URL);
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const hora = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      const msg = encodeURIComponent(`ALERTA CASA (${hora}): Movimiento detectado. Video guardado en Google Drive (carpeta Videos Seguridad Casa).`);
       const baseCallMeBot = "https://api." + "callmebot" + ".com" + "/whatsapp.php";
 
       WHATSAPP_CONTACTS.forEach(contact => {
