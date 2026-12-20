@@ -233,7 +233,7 @@
       } catch (e) {}
     }
 
-    // 3. ALERTA WHATSAPP (MENSAJE LIMPIO SIN ENLACES BLOQUEADOS)
+    // 3. ALERTA WHATSAPP (USANDO IMAGE BEACON PARA QUE SAFARI NUNCA LO BLOQUEE)
     function sendWhatsAppAlerts() {
       const now = Date.now();
       if (now - lastWhatsappTime < 60000) return; // Cooldown 60s
@@ -242,16 +242,17 @@
       const d = new Date();
       const pad = n => String(n).padStart(2, '0');
       const hora = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-      const msg = encodeURIComponent(`ALERTA CASA (${hora}): Movimiento detectado. Video guardado en Google Drive (carpeta Videos Seguridad Casa).`);
+      const msg = encodeURIComponent(`ALERTA CASA (${hora}): Movimiento detectado. Revisa Google Drive.`);
       const baseCallMeBot = "https://api." + "callmebot" + ".com" + "/whatsapp.php";
 
       WHATSAPP_CONTACTS.forEach(contact => {
         if (contact.apikey && contact.phone) {
-          const url = `${baseCallMeBot}?phone=${contact.phone}&text=${msg}&apikey=${contact.apikey}`;
-          fetch(url, { mode: 'no-cors' }).catch(() => {});
+          const img = new Image();
+          img.src = `${baseCallMeBot}?phone=${contact.phone}&text=${msg}&apikey=${contact.apikey}&t=${now}`;
         }
       });
     }
+
 
 
     // 4. GRABACIÓN Y SUBIDA AUTOMÁTICA A GOOGLE DRIVE (SOLO CÁMARA)
@@ -277,28 +278,35 @@
       try {
         driveBadge.style.display = 'block';
         driveBadge.style.color = '#0a84ff';
-        driveBadge.innerText = `Subiendo ${fileName} a Google Drive...`;
+        driveBadge.innerText = `Subiendo ${fileName} (${(blob.size/1024).toFixed(0)} KB) a Drive...`;
 
         const base64Data = await blobToBase64(blob);
-        await fetch(APPS_SCRIPT_URL, {
+        const res = await fetch(APPS_SCRIPT_URL, {
           method: 'POST',
-          mode: 'no-cors',
+          redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             token: DRIVE_TOKEN,
             fileName: fileName,
-            mimeType: mimeType || 'video/mp4',
+            mimeType: 'video/mp4',
             base64: base64Data
           })
         });
 
-        driveBadge.style.color = '#34c759';
-        driveBadge.innerText = `✓ Guardado en Google Drive: ${fileName}`;
+        const result = await res.json();
+        if (result.status === 'ok') {
+          driveBadge.style.color = '#34c759';
+          driveBadge.innerText = `✓ Guardado real en Drive: ${fileName}`;
+        } else {
+          driveBadge.style.color = '#ff3b30';
+          driveBadge.innerText = `Error Drive: ${result.message || result.status}`;
+        }
       } catch (e) {
         driveBadge.style.color = '#ff9500';
-        driveBadge.innerText = `⚠️ Error al subir a Drive (revisar conexión)`;
+        driveBadge.innerText = `⚠️ Fallo red al subir: ${e.message}`;
       }
     }
+
 
     function recordAndUploadClip(stream) {
       if (isRecording || !stream) return;
