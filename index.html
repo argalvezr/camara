@@ -57,7 +57,7 @@
       <button onclick="startCamera()">Modo Cámara (iPhone X Casa)</button>
       <button onclick="startViewer()">Modo Visor (iPhone Calle)</button>
       <br>
-      <a href="https://drive.google.com/drive/u/1/folders/1s4GNUMMxsq0keUD70zu7Rggicr089jVt" target="_blank" rel="noopener">
+      <a href="https://drive.google.com/drive/folders/1s4GNUMMxsq0keUD70zu7Rggicr089jVt" target="_blank" rel="noopener">
         <button class="dark">Abrir Carpeta Google Drive</button>
       </a>
     </div>
@@ -65,7 +65,7 @@
     <div id="controls" style="display:none;">
       <button class="dark" id="btnBlack" onclick="toggleBlackScreen()">Pantalla Negra (OLED)</button>
       <button class="orange" id="btnReconnect" style="display:none;" onclick="reconnectViewer()">Reconectar</button>
-      <a id="btnDriveLink" href="https://drive.google.com/drive/u/1/folders/1s4GNUMMxsq0keUD70zu7Rggicr089jVt" target="_blank" rel="noopener" style="display:none;">
+      <a id="btnDriveLink" href="https://drive.google.com/drive/folders/1s4GNUMMxsq0keUD70zu7Rggicr089jVt" target="_blank" rel="noopener" style="display:none;">
         <button class="dark">Videos en Drive</button>
       </a>
       <button class="danger" onclick="location.reload()">Salir</button>
@@ -123,7 +123,7 @@
     const CLIP_DURATION_MS = 15000; // 15 segundos por clip
 
     // GOOGLE DRIVE & APPS SCRIPT
-    const DRIVE_FOLDER_URL = "https://drive.google.com/drive/u/1/folders/1s4GNUMMxsq0keUD70zu7Rggicr089jVt";
+    const DRIVE_FOLDER_URL = "https://drive.google.com/drive/folders/1s4GNUMMxsq0keUD70zu7Rggicr089jVt";
     const APPS_SCRIPT_URL  = "https://script.google.com/macros/s/AKfycbwVZ008eSEDAJaBPSMlcF1sKqXF2Xn4RS5tTJ1Grd4Kgpn2pQTw6-lFLriKXqgyr0hd-w/exec";
     const DRIVE_TOKEN      = "8893_CAM_SEGURA";
 
@@ -314,7 +314,7 @@
         isRecording = true;
         document.getElementById('recBadge').style.display = 'block';
         const chunks = [];
-        const options = { videoBitsPerSecond: 650000 }; // ~1.2 MB por 15s
+        const options = { videoBitsPerSecond: 350000 }; // ~650 KB por 15s(subido rápido)
         const recorder = new MediaRecorder(stream, options);
 
         recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
